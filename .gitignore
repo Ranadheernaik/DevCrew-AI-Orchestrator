@@ -1,6 +1,7 @@
-build/
+__pycache__/
+*.pyc
 .env
 .devcrew_workspace/
 devcrew_report.md
-*.o
-*.a
+*.egg-info/
+.pytest_cache/

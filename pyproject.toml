@@ -1,0 +1,20 @@
+[project]
+name = "devcrew"
+version = "0.1.0"
+description = "A multi-agent AI dev team: analyzes, plans, implements, tests, and reviews code changes."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "anthropic>=0.40.0",
+    "rich>=13.7.0",
+]
+
+[project.scripts]
+devcrew = "devcrew.cli:main"
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["devcrew*"]
