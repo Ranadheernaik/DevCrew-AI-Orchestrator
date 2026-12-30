@@ -1,0 +1,6 @@
+build/
+.env
+.devcrew_workspace/
+devcrew_report.md
+*.o
+*.a
