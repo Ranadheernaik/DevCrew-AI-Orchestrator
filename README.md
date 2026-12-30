@@ -179,3 +179,10 @@ interface, so it runs offline and checks the logic that's easy to get subtly
 wrong: the review loop terminates on first approval, reviewer feedback is
 threaded into the next Coder round, repo snapshots skip binary/vendor noise,
 and file changes are applied/deleted correctly on disk.
+
+## Contributors
+
+- [@Ranadheernaik](https://github.com/Ranadheernaik) - project owner
+- Claude (Anthropic) - AI pair-programmer, initial C++17 implementation
+
+See [AUTHORS](AUTHORS).
