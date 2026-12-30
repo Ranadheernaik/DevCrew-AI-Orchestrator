@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import time
+from dataclasses import replace
 from typing import Callable
 
 from . import repo as repo_mod
@@ -16,7 +17,7 @@ from .agents import (
 )
 from .config import settings
 from .executor import DryRunExecutor, Executor
-from .models import RunReport, Task
+from .models import CoderOutput, FileChange, ReviewResult, RunReport, Task, TestResult
 
 LogCallback = Callable[[str, str], None]
 
@@ -48,43 +49,63 @@ class Orchestrator:
         self.tester = TestAgent(self.executor, run_command=self.run_command, on_log=self.on_log)
         self.reviewer = ReviewerAgent(on_log=self.on_log)
 
-    def prepare_repo(self, task: Task) -> str | None:
-        """Clone the repo if a URL was given. Returns the local snapshot text, or None."""
+    def prepare_workspace(self, task: Task) -> repo_mod.Workspace:
+        """Set up the directory this run works in: a fresh clone, the given
+        local repo, or a new empty directory for a task without a repo."""
         if task.repo_url:
-            dest = os.path.join(settings.workdir, "repo")
             self.on_log("Orchestrator", f"Cloning {task.repo_url} ...")
-            path = repo_mod.clone_repo(task.repo_url, dest)
-            task.repo_path = path
+            task.repo_path = repo_mod.clone_repo(task.repo_url, settings.workdir)
         if task.repo_path:
-            snapshot = repo_mod.snapshot_repo(task.repo_path)
-            return snapshot.text
-        return None
+            return repo_mod.Workspace(task.repo_path, repo_mod.snapshot_repo(task.repo_path))
+        return repo_mod.Workspace(repo_mod.new_run_dir(settings.workdir, "new-project"))
 
     def run(self, task: Task) -> RunReport:
-        os.makedirs(settings.workdir, exist_ok=True)
         report = RunReport(task=task)
 
-        repo_snapshot_text = self.prepare_repo(task)
+        workspace = self.prepare_workspace(task)
+        report.output_dir = os.path.abspath(workspace.root)
+        repo_snapshot_text = workspace.prompt_text
 
         # --- Fan-out stage: analyst, research, planning all inform the plan ---
         report.pm_plan = self.pm.plan(task, repo_snapshot_text)
         report.analysis = self.analyst.analyze(task, repo_snapshot_text)
         report.research = self.researcher.research(task)
         report.plan = self.planner.plan(task, report.analysis, report.research)
+        workspace.show_in_full(report.plan.files_to_touch)
 
         # --- Coder -> Test -> Review loop ---
-        review_feedback = None
+        review: ReviewResult | None = None
+        test_result: TestResult | None = None
+        current: dict[str, FileChange] = {}  # latest version of every file changed so far
         for round_num in range(1, self.max_rounds + 1):
             self.on_log("Orchestrator", f"--- Round {round_num}/{self.max_rounds} ---")
             coder_output = self.coder.implement(
-                task, report.plan, repo_snapshot_text, review_feedback=review_feedback
+                task,
+                report.plan,
+                workspace.prompt_text,
+                review_feedback=review,
+                previous_changes=list(current.values()),
+                previous_tests=test_result,
             )
 
-            if task.repo_path:
-                repo_mod.apply_changes(task.repo_path, coder_output.changes)
+            applied, refused = workspace.apply(coder_output.changes)
+            current.update((c.path, c) for c in applied)
 
-            test_result = self.tester.write_and_run(task, coder_output, task.repo_path)
-            review = self.reviewer.review(task, coder_output, test_result)
+            if refused:
+                # Don't test or review a half-applied change; send it back. Show
+                # the Coder the files it needs in full so the next round can work.
+                workspace.show_in_full([c.path for c in coder_output.changes])
+                test_result = TestResult(summary="Not tested: some changes were refused.")
+                review = ReviewResult(
+                    approved=False, summary="Some file changes were refused and not written.", issues=refused
+                )
+                for message in refused:
+                    self.on_log("Orchestrator", message)
+            else:
+                # Test and review everything changed so far, not just this round's files.
+                all_changes = CoderOutput(summary=coder_output.summary, changes=list(current.values()))
+                test_result = self.tester.write_and_run(task, all_changes, workspace)
+                review = self._gate(self.reviewer.review(task, all_changes, test_result), test_result)
 
             report.rounds.append(
                 {
@@ -95,14 +116,18 @@ class Orchestrator:
                     "timestamp": time.time(),
                 }
             )
-            review_feedback = review
-
             if review.approved:
-                report.approved = True
-                report.final_review = review
                 break
-        else:
-            report.approved = False
-            report.final_review = review_feedback
 
+        report.final_review = review
+        report.approved = review is not None and review.approved
         return report
+
+    def _gate(self, review: ReviewResult, test_result: TestResult) -> ReviewResult:
+        """The reviewer can't approve a change whose executed tests failed."""
+        if review.approved and test_result.executed and test_result.passed is not True:
+            self.on_log("Orchestrator", "Tests failed, so the reviewer's approval does not count.")
+            return replace(
+                review, approved=False, issues=[*review.issues, "The tests were run and failed. Make them pass."]
+            )
+        return review

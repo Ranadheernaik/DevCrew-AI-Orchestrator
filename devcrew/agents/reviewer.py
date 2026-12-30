@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ..models import CoderOutput, ReviewResult, Task, TestResult
-from .base import BaseAgent
+from .base import BaseAgent, clip_test_output, format_changes
 
 SYSTEM_PROMPT = """\
 You are the Code Reviewer agent, the last gate before changes ship. Review
@@ -27,22 +27,19 @@ class ReviewerAgent(BaseAgent):
 
     def review(self, task: Task, coder_output: CoderOutput, test_result: TestResult) -> ReviewResult:
         self.log("Reviewing changes...")
-        changed_files_preview = "\n\n".join(
-            f"### {c.path} ({c.action})\n```\n{c.content[:4000]}\n```" for c in coder_output.changes
-        )
-        test_preview = "\n\n".join(f"### {t.path}\n```\n{t.content[:2000]}\n```" for t in test_result.tests)
+        test_preview = "\n\n".join(f"### {t.path}\n```\n{t.content}\n```" for t in test_result.tests)
         user_prompt = (
             f"Task: {task.description}\n\n"
             f"Coder summary: {coder_output.summary}\n"
-            f"Changed files:\n{changed_files_preview}\n\n"
+            f"Changed files:\n{format_changes(coder_output.changes)}\n\n"
             f"Test summary: {test_result.summary}\n"
             f"Tests:\n{test_preview}\n"
             f"Test execution: executed={test_result.executed}, passed={test_result.passed}\n"
-            f"Test output/reasoning: {test_result.output}\n"
+            f"Test output/reasoning: {clip_test_output(test_result.output)}\n"
         )
-        data = self.ask_json(user_prompt, max_tokens=2048)
+        data = self.ask_json(user_prompt)
         result = ReviewResult(
-            approved=bool(data.get("approved", False)),
+            approved=data.get("approved") is True,
             summary=data.get("summary", ""),
             issues=data.get("issues", []),
             suggestions=data.get("suggestions", []),

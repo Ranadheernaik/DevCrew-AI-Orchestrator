@@ -1,5 +1,8 @@
 from unittest.mock import patch
 
+import pytest
+
+from devcrew.config import Settings
 from devcrew.executor import DryRunExecutor
 from devcrew.models import (
     CoderOutput,
@@ -12,6 +15,11 @@ from devcrew.models import (
     CodeAnalysis,
 )
 from devcrew.orchestrator import Orchestrator
+
+
+@pytest.fixture(autouse=True)
+def _temporary_workdir(tmp_path, monkeypatch):
+    monkeypatch.setattr("devcrew.orchestrator.settings", Settings(workdir=str(tmp_path / "ws")))
 
 
 def _make_orchestrator(max_rounds=3):

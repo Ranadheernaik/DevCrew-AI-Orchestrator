@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from ..executor import Executor
 from ..models import CoderOutput, FileChange, Task, TestFile, TestResult
-from .base import BaseAgent
+from ..repo import Workspace
+from .base import BaseAgent, format_changes
 
 SYSTEM_PROMPT = """\
 You are the Test agent. Given a task and the code the Coder agent just wrote,
@@ -31,30 +32,39 @@ class TestAgent(BaseAgent):
         self.executor = executor
         self.run_command = run_command
 
-    def write_and_run(self, task: Task, coder_output: CoderOutput, workdir: str | None) -> TestResult:
+    def write_and_run(self, task: Task, coder_output: CoderOutput, workspace: Workspace | None) -> TestResult:
         self.log("Writing tests...")
-        changed_files_preview = "\n\n".join(
-            f"### {c.path} ({c.action})\n```\n{c.content[:4000]}\n```" for c in coder_output.changes
-        )
         user_prompt = (
             f"Task: {task.description}\n\n"
             f"Coder summary: {coder_output.summary}\n\n"
-            f"Changed files:\n{changed_files_preview}"
+            f"Changed files:\n{format_changes(coder_output.changes)}"
         )
-        data = self.ask_json(user_prompt, max_tokens=4096)
+        if workspace and workspace.snapshot:
+            user_prompt += (
+                "\n\nFiles already in the project (put new tests in NEW files; existing files you were "
+                "not shown above can't be overwritten):\n" + "\n".join(workspace.snapshot.file_list[:500])
+            )
+        if self.run_command:
+            user_prompt += (
+                f"\n\nThe tests will be run from the project root with: {self.run_command}\n"
+                "Make sure they are found and their imports resolve that way."
+            )
+        data = self.ask_json(user_prompt)
         tests = [TestFile(path=t.get("path", ""), content=t.get("content", "")) for t in data.get("tests", [])]
 
         result = TestResult(summary=data.get("summary", ""), tests=tests, raw=data)
 
-        if workdir and self.run_command:
-            self.log(f"Executing: {self.run_command}")
-            from .. import repo as repo_mod
-
-            repo_mod.apply_changes(
-                workdir,
+        refused: list[str] = []
+        if workspace:
+            applied, refused = workspace.apply(
                 [FileChange(path=t.path, action="modify", content=t.content) for t in tests],
+                seen=workspace.written,
             )
-            exec_result = self.executor.run(workdir, self.run_command)
+            result.tests = [TestFile(path=c.path, content=c.content) for c in applied]
+
+        if workspace and self.run_command:
+            self.log(f"Executing: {self.run_command}")
+            exec_result = self.executor.run(workspace.root, self.run_command)
             result.executed = exec_result.ran
             result.passed = exec_result.passed
             result.output = exec_result.output
@@ -63,6 +73,10 @@ class TestAgent(BaseAgent):
             result.executed = False
             result.passed = data.get("expected_to_pass")
             result.output = data.get("reasoning", "")
+
+        if refused:
+            result.passed = False
+            result.output = "Some tests were not saved:\n" + "\n".join(refused) + f"\n\n{result.output}"
 
         self.log(f"Wrote {len(result.tests)} test file(s); executed={result.executed} passed={result.passed}")
         return result

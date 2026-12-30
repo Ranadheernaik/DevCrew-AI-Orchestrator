@@ -11,6 +11,9 @@ def render_markdown(report: RunReport) -> str:
     if t.repo_url:
         lines.append(f"**Repo:** {t.repo_url}\n")
 
+    if report.output_dir:
+        lines.append(f"**Files are in:** `{report.output_dir}`\n")
+
     lines.append(f"\n**Final status:** {'✅ APPROVED' if report.approved else '❌ NOT APPROVED (max rounds reached)'}\n")
 
     if report.pm_plan:

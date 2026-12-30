@@ -27,7 +27,7 @@ class Settings:
     api_key: str | None = os.environ.get("ANTHROPIC_API_KEY")
     model: str = os.environ.get("DEVCREW_MODEL", "claude-sonnet-5")
     max_review_rounds: int = int(os.environ.get("DEVCREW_MAX_REVIEW_ROUNDS", "3"))
-    max_tokens: int = int(os.environ.get("DEVCREW_MAX_TOKENS", "4096"))
+    max_tokens: int = int(os.environ.get("DEVCREW_MAX_TOKENS", "16000"))
     workdir: str = os.environ.get("DEVCREW_WORKDIR", ".devcrew_workspace")
 
 
