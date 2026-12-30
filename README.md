@@ -147,4 +147,4 @@ correctly on disk.
 
 See [AUTHORS](AUTHORS).
 
-> The original C++17 version of this project is preserved at the `cpp-version` tag.
+> The original C++17 version of this project is preserved on the `cpp-version` branch.
