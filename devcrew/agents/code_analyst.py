@@ -31,7 +31,7 @@ class CodeAnalystAgent(BaseAgent):
                 summary="No existing repository was provided; this is a greenfield task.",
             )
         user_prompt = f"Task: {task.description}\n\nRepo snapshot:\n{repo_snapshot_text}"
-        data = self.ask_json(user_prompt, max_tokens=2048)
+        data = self.ask_json(user_prompt)
         result = CodeAnalysis(
             summary=data.get("summary", ""),
             relevant_files=data.get("relevant_files", []),

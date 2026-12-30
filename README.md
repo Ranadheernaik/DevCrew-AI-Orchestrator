@@ -52,7 +52,7 @@ cp .env.example .env   # then put your ANTHROPIC_API_KEY in .env
 # Greenfield task, no repo
 devcrew "Write a Python function is_palindrome(s) that ignores case and spaces"
 
-# Work against a real GitHub repo (shallow-cloned into ./.devcrew_workspace/repo)
+# Work against a real GitHub repo (each run gets a fresh clone in ./.devcrew_workspace/)
 devcrew "Add input validation to the login form" --repo https://github.com/you/your-app
 
 # Work against a repo you already have locally
@@ -63,9 +63,15 @@ devcrew "..." --repo https://github.com/you/your-app --execute --test-command "p
 ```
 
 Every run writes `devcrew_report.md` (configurable with `--report`) with the
-full plan, every round of changes, test results, and reviewer verdicts. If
-you pointed it at a repo, the approved (or last-attempted) file changes are
-left on disk in `.devcrew_workspace/repo`.
+full plan, every round of changes, test results, and reviewer verdicts. The
+approved (or last-attempted) files are left on disk. Each run with `--repo`, or with no repo at all, gets its own new
+folder in `.devcrew_workspace/`, and the report and console say which one.
+`--repo-path` edits that folder directly. Old run folders are not cleaned up
+automatically.
+
+With `--execute`, a change is only approved if the test command succeeds.
+Changes that would write outside the project, or overwrite a file the Coder
+hasn't seen in full, are refused and sent back to the Coder.
 
 Run `devcrew --help` for all flags.
 
@@ -124,8 +130,8 @@ them later:
   embedding-based retrieval of just the relevant files.
 - **JSON parsing is self-healing**: if an agent's output doesn't parse, the
   model is asked to repair its own JSON (see `llm.call_json`) before we give
-  up, since Claude follows the "respond with ONLY JSON" instruction well but
-  isn't perfect at it.
+  up. A reply that was cut off by the token limit is never repaired; the run
+  stops with an error instead of writing half a file.
 
 ## Testing devcrew itself
 

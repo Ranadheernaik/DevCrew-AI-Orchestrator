@@ -102,3 +102,4 @@ class RunReport:
     rounds: list[dict[str, Any]] = field(default_factory=list)
     final_review: ReviewResult | None = None
     approved: bool = False
+    output_dir: str | None = None  # where the changed files were written

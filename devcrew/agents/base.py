@@ -3,6 +3,24 @@ from __future__ import annotations
 from typing import Any
 
 from .. import llm
+from ..models import FileChange
+
+MAX_TEST_OUTPUT_CHARS = 10_000
+
+
+def format_changes(changes: list[FileChange]) -> str:
+    """Render changed files in full for a prompt."""
+    return "\n\n".join(
+        f"### {c.path} (delete)" if c.action == "delete" else f"### {c.path} ({c.action})\n```\n{c.content}\n```"
+        for c in changes
+    )
+
+
+def clip_test_output(output: str) -> str:
+    """Keep the end of long test output, where failures are summarised."""
+    if len(output) <= MAX_TEST_OUTPUT_CHARS:
+        return output
+    return f"[... first {len(output) - MAX_TEST_OUTPUT_CHARS} characters cut ...]\n{output[-MAX_TEST_OUTPUT_CHARS:]}"
 
 
 class BaseAgent:

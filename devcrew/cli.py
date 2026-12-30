@@ -5,6 +5,7 @@ import os
 import sys
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 
 from .config import settings
@@ -94,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
         f.write(markdown)
 
     status = "[bold green]APPROVED[/bold green]" if report.approved else "[bold red]NOT APPROVED[/bold red]"
-    console.print(Panel.fit(f"Final status: {status}\nReport written to: {os.path.abspath(args.report)}"))
+    console.print(Panel.fit(f"Final status: {status}\nFiles are in: {escape(report.output_dir or '')}\nReport written to: {os.path.abspath(args.report)}"))
     return 0 if report.approved else 2
 
 

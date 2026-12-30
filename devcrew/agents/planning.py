@@ -37,7 +37,7 @@ class PlanningAgent(BaseAgent):
             f"Research summary: {research.summary}\n"
             f"Findings: {research.findings}\n"
         )
-        data = self.ask_json(user_prompt, max_tokens=2048)
+        data = self.ask_json(user_prompt)
         result = ImplementationPlan(
             summary=data.get("summary", ""),
             steps=data.get("steps", []),
